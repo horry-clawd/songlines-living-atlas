@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Songlines — The Living Map of Australia</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #08080f;
+      --text: #e8d5b0;
+      --text-dim: #8a7a60;
+      --panel-bg: rgba(12,10,8,0.92);
+      --panel-border: rgba(200,160,80,0.2);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      height: 100dvh;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Leaflet overrides */
+    .leaflet-container { background: #08080f !important; }
+    .leaflet-control-zoom a {
+      background: rgba(12,10,8,0.9) !important;
+      color: #e8d5b0 !important;
+      border-color: rgba(200,160,80,0.3) !important;
+    }
+    .leaflet-control-attribution {
+      background: rgba(0,0,0,0.5) !important;
+      color: #444 !important;
+      font-size: 9px;
+    }
+
+    /* ─── Header ─────────────────────────────── */
+    #header {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 500;
+      background: linear-gradient(to bottom, rgba(8,8,15,0.97) 0%, transparent 100%);
+      padding: 18px 20px 60px;
+      pointer-events: none;
+    }
+
+    #header h1 {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(1.1rem, 4vw, 1.6rem);
+      font-weight: 700;
+      color: #e8d5b0;
+      letter-spacing: 0.05em;
+      line-height: 1.2;
+    }
+
+    #header h1 span {
+      color: #c8844a;
+    }
+
+    #header p {
+      font-size: clamp(0.65rem, 2vw, 0.78rem);
+      color: #7a6a50;
+      margin-top: 4px;
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* ─── Legend (left desktop / bottom-left mobile) ─── */
+    #legend {
+      position: absolute;
+      top: 50%;
+      left: 12px;
+      transform: translateY(-50%);
+      z-index: 500;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 14px 12px;
+      width: 180px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    #legend h2 {
+      font-family: 'Cinzel', serif;
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #c8844a;
+      margin-bottom: 10px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-bottom: 2px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .legend-item:hover,
+    .legend-item.active {
+      background: rgba(200,160,80,0.1);
+    }
+
+    .legend-item.active .legend-dot {
+      box-shadow: 0 0 8px 3px var(--dot-color);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      transition: box-shadow 0.3s;
+    }
+
+    .legend-name {
+      font-size: 0.72rem;
+      color: #c8b890;
+      font-weight: 400;
+      line-height: 1.2;
+    }
+
+    /* ─── Timeline scrubber ─────────────────── */
+    #timeline {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 500;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      padding: 10px 20px;
+      width: min(520px, calc(100vw - 210px));
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    #timeline-label {
+      font-size: 0.7rem;
+      color: #c8844a;
+      font-family: 'Cinzel', serif;
+      letter-spacing: 0.08em;
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    #timeline-range {
+      width: 100%;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 3px;
+      background: linear-gradient(to right, #c8844a 0%, #7a4a20 100%);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    #timeline-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e8d5b0;
+      border: 2px solid #c8844a;
+      box-shadow: 0 0 8px rgba(200,132,74,0.6);
+      cursor: pointer;
+    }
+
+    #timeline-range::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e8d5b0;
+      border: 2px solid #c8844a;
+      cursor: pointer;
+    }
+
+    .timeline-ticks {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+
+    .timeline-tick {
+      font-size: 0.58rem;
+      color: #5a4a30;
+      letter-spacing: 0.04em;
+    }
+
+    /* ─── Info panel ────────────────────────── */
+    #info-panel {
+      position: absolute;
+      bottom: -100%;
+      right: 12px;
+      z-index: 600;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 20px;
+      width: min(340px, calc(100vw - 24px));
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transition: bottom 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    #info-panel.visible {
+      bottom: 80px;
+    }
+
+    #info-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(200,160,80,0.15);
+      border: none;
+      color: #e8d5b0;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    #info-close:hover { background: rgba(200,160,80,0.3); }
+
+    #info-color-bar {
+      height: 3px;
+      border-radius: 2px;
+      margin-bottom: 14px;
+    }
+
+    #info-title {
+      font-family: 'Cinzel', serif;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #e8d5b0;
+      margin-bottom: 2px;
+    }
+
+    #info-subtitle {
+      font-size: 0.7rem;
+      color: #7a6a50;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    #info-body {
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: #c8b890;
+    }
+
+    #info-body .info-section {
+      margin-bottom: 12px;
+    }
+
+    #info-body .info-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #8a7a60;
+      margin-bottom: 3px;
+    }
+
+    #info-body .info-value {
+      color: #e8d5b0;
+      font-weight: 400;
+    }
+
+    #info-quote {
+      font-style: italic;
+      color: #c8a060;
+      border-left: 2px solid #c8844a;
+      padding-left: 10px;
+      margin-top: 12px;
+      font-size: 0.8rem;
+      line-height: 1.6;
+    }
+
+    /* ─── Traveling dot ─────────────────────── */
+    .traveling-pulse {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 0 12px 4px white;
+      animation: pulse-glow 0.8s ease-in-out infinite alternate;
+    }
+
+    @keyframes pulse-glow {
+      from { opacity: 0.7; box-shadow: 0 0 8px 2px white; }
+      to { opacity: 1.0; box-shadow: 0 0 16px 6px white; }
+    }
+
+    /* ─── Instruction hint ──────────────────── */
+    #hint {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 300;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 1s;
+    }
+
+    #hint p {
+      font-size: 0.75rem;
+      color: rgba(200,160,80,0.5);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: rgba(8,8,15,0.5);
+      padding: 8px 16px;
+      border-radius: 20px;
+      border: 1px solid rgba(200,160,80,0.15);
+    }
+
+    #hint.hidden { opacity: 0; }
+
+    /* ─── Mobile adjustments ────────────────── */
+    @media (max-width: 600px) {
+      #legend {
+        top: auto;
+        bottom: 80px;
+        left: 12px;
+        transform: none;
+        width: 160px;
+        padding: 10px;
+      }
+
+      #timeline {
+        width: calc(100vw - 196px);
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 14px;
+        margin-left: 10px;
+      }
+
+      #info-panel {
+        right: 0;
+        left: 0;
+        width: 100%;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+        max-height: 50vh;
+      }
+
+      #info-panel.visible {
+        bottom: 0;
+      }
+    }
+
+    /* ─── Reduced motion ────────────────────── */
+    @media (prefers-reduced-motion: reduce) {
+      .traveling-pulse { animation: none; }
+      #info-panel { transition: none; }
+      .legend-dot { transition: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <!-- Header -->
+  <div id="header">
+    <h1>Songlines <span>—</span> The Living Map</h1>
+    <p>60,000 years of music as navigation · Aboriginal Australia</p>
+  </div>
+
+  <!-- Hint -->
+  <div id="hint">
+    <p>Tap a songline to hear the land sing</p>
+  </div>
+
+  <!-- Legend -->
+  <div id="legend">
+    <h2>Dreaming Tracks</h2>
+    <div id="legend-items"></div>
+  </div>
+
+  <!-- Timeline -->
+  <div id="timeline">
+    <div id="timeline-label">60,000 BCE — Dreamtime</div>
+    <input type="range" id="timeline-range" min="0" max="7" value="0" step="1">
+    <div class="timeline-ticks">
+      <span class="timeline-tick">60,000 BCE</span>
+      <span class="timeline-tick">Ice Age</span>
+      <span class="timeline-tick">Contact</span>
+      <span class="timeline-tick">Today</span>
+    </div>
+  </div>
+
+  <!-- Info Panel -->
+  <div id="info-panel">
+    <button id="info-close" aria-label="Close">✕</button>
+    <div id="info-color-bar"></div>
+    <div id="info-title"></div>
+    <div id="info-subtitle"></div>
+    <div id="info-body"></div>
+    <div id="info-quote"></div>
+  </div>
+
+  <script>
+  // ════════════════════════════════════════════
+  //  STATIC DATA — SONGLINES
+  // ════════════════════════════════════════════
+  const SONGLINES = [
+    {
+      id: "seven-sisters",
+      name: "Seven Sisters",
+      localName: "Minyipuru",
+      color: "#b084d4",
+      language: "Martu, Anangu, multiple Peoples",
+      dreaming: "The Pleiades — Seven Ancestral Women",
+      distance: "~10,000 km across the continent",
+      era: 0,
+      coords: [
+        [-21.0, 117.5], [-22.5, 120.5], [-24.0, 124.0],
+        [-26.0, 127.5], [-28.0, 130.5], [-30.0, 133.5],
+        [-32.5, 136.0], [-34.5, 138.5]
+      ],
+      story: "One of the longest songlines on Earth. Seven ancestral women flee across the continent from a relentless pursuer — Orion's Belt. Their journey created the waterholes, rock formations, and desert plants of the Western Desert. The story is also written in the night sky: the Pleiades cluster rising ahead of Orion, always just out of reach.",
+      maps: "Waterholes, rock shelters, desert oak groves, salt lake margins. The stars mirror the landscape below — a celestial map identical to the earthly one.",
+      wisdom: "The land remembers what humans forget. Every waterhole along this track has a name, a song, and a responsibility.",
+      notes: [220, 246.94, 293.66, 329.63, 392.00, 440.00, 493.88, 523.25]
+    },
+    {
+      id: "rainbow-serpent",
+      name: "Rainbow Serpent",
+      localName: "Yurlunggur / Ngalyod",
+      color: "#4ecfb0",
+      language: "Yolŋu, Gunwinggu, many Peoples",
+      dreaming: "Yurlunggur — the Great Ancestor Serpent",
+      distance: "~2,500 km across the Top End",
+      era: 0,
+      coords: [
+        [-11.5, 130.5], [-13.0, 132.5], [-14.5, 133.0],
+        [-16.0, 133.5], [-19.0, 134.0], [-23.0, 134.5],
+        [-23.7, 133.7]
+      ],
+      story: "The Rainbow Serpent carved the rivers, gorges, and billabongs of northern Australia as it moved through the primordial earth. When the serpent turns, rivers bend. Where it rested, waterholes formed. The great serpent still lives in deep water — disturb it, and the floods come.",
+      maps: "River systems, gorges, billabongs, monsoon wetlands. The serpent's movement is the drainage pattern of the entire Top End — a geographic truth encoded as spiritual knowledge.",
+      wisdom: "The serpent did not make the land from nothing. It revealed what the land already was, already wanted to become.",
+      notes: [196.00, 220.00, 261.63, 293.66, 349.23, 392.00, 440.00, 523.25]
+    },
+    {
+      id: "eaglehawk",
+      name: "Eaglehawk Dreaming",
+      localName: "Bunjil's eastern track",
+      color: "#f0a040",
+      language: "Djirbal, Bundjalung, Kamilaroi Peoples",
+      dreaming: "The Great Eaglehawk Ancestor",
+      distance: "~3,200 km along the Great Dividing Range",
+      era: 1,
+      coords: [
+        [-16.5, 145.5], [-19.5, 146.8], [-23.0, 148.5],
+        [-26.5, 150.0], [-30.0, 151.5], [-33.5, 150.8],
+        [-36.0, 149.0]
+      ],
+      story: "The eaglehawk ancestor soared the length of the eastern ranges, creating the ridgelines, gorges, and coastal valleys with its wings and talons. Where it struck the earth, rivers turned toward the coast. Where it nested, sacred mountains rose. The call of the wedge-tailed eagle still carries the ancestor's voice.",
+      maps: "The Great Dividing Range — every ridge, gap, and river source. Aboriginal peoples of the east could navigate 3,000 km using only the songline, knowing the landscape through song before ever walking it.",
+      wisdom: "A bird's eye is not metaphor. It is method. To know the land from above, you must first learn to sing it.",
+      notes: [261.63, 293.66, 329.63, 392.00, 440.00, 493.88, 523.25, 587.33]
+    },
+    {
+      id: "honey-ant",
+      name: "Honey Ant Dreaming",
+      localName: "Yarrampari",
+      color: "#f7d460",
+      language: "Warlpiri, Anmatyerre, Arrernte Peoples",
+      dreaming: "The Honey Ant — life-giver of the desert",
+      distance: "~1,800 km across the Western Desert",
+      era: 0,
+      coords: [
+        [-23.0, 128.0], [-23.5, 130.5], [-23.7, 133.0],
+        [-24.0, 135.5], [-24.0, 138.0]
+      ],
+      story: "In the deep desert, where no surface water exists, the Honey Ant ancestor created networks of underground stores — a map of hidden abundance. The songline describes exactly where, at what depth, the honey ant colonies nest. To sing the song is to know where to dig, where food waits beneath the burning sand.",
+      maps: "Subsurface food and water sources across 1,800 km of desert. The songline is a survival manual encoded as ceremony. Honey ant sites that have fed people for tens of thousands of years.",
+      wisdom: "What is underground is also above. What is hidden has always been the most important part of the map.",
+      notes: [329.63, 349.23, 392.00, 440.00, 523.25, 587.33, 659.25, 784.00]
+    },
+    {
+      id: "baiame",
+      name: "Baiame's Track",
+      localName: "The All-Father's Path",
+      color: "#60aaff",
+      language: "Kamilaroi, Wiradjuri, Euahlayi Peoples",
+      dreaming: "Baiame — the Sky Father, creator of life",
+      distance: "~1,200 km across New South Wales",
+      era: 1,
+      coords: [
+        [-28.5, 148.5], [-29.5, 149.2], [-31.0, 149.8],
+        [-32.5, 150.5], [-34.0, 151.0], [-35.5, 150.0]
+      ],
+      story: "Baiame walked east from the far interior, teaching the first peoples the laws of the land, the ceremonies of the seasons, and the names of all things. His footprints are encoded in the landscape — ceremonial sites, meeting grounds, the places where different peoples' songlines intersect in sacred agreement.",
+      maps: "Ceremonial meeting grounds, initiation sites, seasonal gathering places. Baiame's track passes through zones where different peoples' territories meet — the songline itself is a treaty, a record of agreements between nations.",
+      wisdom: "The creator does not stay. The creator teaches, then leaves the people to be the law, to be the land.",
+      notes: [174.61, 196.00, 220.00, 261.63, 293.66, 349.23, 392.00, 440.00]
+    },
+    {
+      id: "wandjina",
+      name: "Wandjina Tracks",
+      localName: "Ungud and the Cloud Beings",
+      color: "#ff8c94",
+      language: "Ngarinyin, Worrorra, Wunambal Peoples",
+      dreaming: "Wandjina — spirit beings who bring the rain",
+      distance: "~900 km through the Kimberley",
+      era: 0,
+      coords: [
+        [-14.5, 125.0], [-16.0, 125.8], [-17.5, 126.5],
+        [-18.5, 127.5], [-17.5, 129.0], [-15.0, 130.5]
+      ],
+      story: "The Wandjina are painted on rock walls across the Kimberley — large, mouthless faces with haloes of lightning. They do not speak because they do not need to: their presence IS the message. Each songline records where a Wandjina descended to earth, entered the rock, and became the painting. To repaint the image is to maintain the world's capacity for rain.",
+      maps: "Monsoonal rain zones, freshwater springs, lightning-strike patterns across the Kimberley plateau. The Wandjina paintings are cloud maps — their halos show where the wet season storms originate.",
+      wisdom: "Silence is not absence. The Wandjina have no mouths because the land speaks for them. Learn to listen before you learn to ask.",
+      notes: [146.83, 164.81, 196.00, 220.00, 261.63, 293.66, 349.23, 392.00]
+    },
+    {
+      id: "bunjil",
+      name: "Bunjil — Eagle Father",
+      localName: "Bunjil's Southern Law",
+      color: "#a8e080",
+      language: "Kulin Nations — Wurundjeri, Boonwurrung, Taungurong Peoples",
+      dreaming: "Bunjil — the Wedge-tailed Eagle Creator",
+      distance: "~600 km across southern Victoria",
+      era: 1,
+      coords: [
+        [-36.5, 141.5], [-37.0, 143.0], [-37.5, 144.5],
+        [-37.8, 146.0], [-38.2, 147.5]
+      ],
+      story: "Bunjil created the Kulin peoples and taught them law, ceremony, and the use of fire. With his two wives, Learonkalluk and Morri Morri, and his son Binbeal (the rainbow), Bunjil ascended to become a star — Altair in Aquila. From the sky, he continues to watch over the peoples who carry his law. The songline connects Bunjil's sacred sites across five nations.",
+      maps: "Five nations' territorial boundaries, sacred meeting sites at Port Phillip Bay, fire management corridors. The songline encodes 10,000 years of landscape burning practice — the original fire ecology.",
+      wisdom: "Law is not a cage. Law is the shape of a bird in flight — it makes the flying possible.",
+      notes: [130.81, 164.81, 196.00, 220.00, 261.63, 329.63, 392.00, 440.00]
+    }
+  ];
+
+  // ════════════════════════════════════════════
+  //  TIMELINE DATA
+  // ════════════════════════════════════════════
+  const TIMELINE = [
+    { value: 0, label: "60,000 BCE — Dreamtime", desc: "The oldest continuous civilization on Earth begins. Songlines are sung into existence as the land itself is being shaped." },
+    { value: 1, label: "40,000 BCE — First Paintings", desc: "The oldest known rock art in Australia appears in Arnhem Land. Songlines and paintings are the same memory system in different media." },
+    { value: 2, label: "20,000 BCE — Last Ice Age", desc: "Australia's coastline is 150m lower — vast plains now underwater are part of the songline network. Sea levels rise, songs adjust." },
+    { value: 3, label: "8,000 BCE — The Great Flood", desc: "Sea levels rise dramatically, drowning the coastal plain. Oral traditions across Australia preserve memories of the rising waters — verified by geology." },
+    { value: 4, label: "3,000 BCE — Trade Networks", desc: "Songlines become the arteries of continental trade. Ochre, stone tools, and shells travel thousands of kilometres along the paths the ancestors walked." },
+    { value: 5, label: "1788 — Contact", desc: "British colonization begins. Within decades, songlines are severed — sacred sites destroyed, custodians removed from their country, ceremonies forbidden." },
+    { value: 6, label: "1960s — Revival", desc: "The Aboriginal rights movement reclaims country. Songlines are re-walked, re-sung, re-mapped. The knowledge was never fully lost — it lived in memory." },
+    { value: 7, label: "Today — Living System", desc: "Over 500 distinct First Nations cultures maintain songlines. Some have been walked continuously for 60,000 years — the longest unbroken cultural tradition on Earth." }
+  ];
+
+  // ════════════════════════════════════════════
+  //  STATE
+  // ════════════════════════════════════════════
+  let audioCtx = null;
+  let activeSongline = null;
+  let animationInterval = null;
+  let travelingMarker = null;
+  let hintHidden = false;
+
+  // ════════════════════════════════════════════
+  //  AUDIO
+  // ════════════════════════════════════════════
+  function getAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playMelody(notes, color) {
+    const ctx = getAudio();
+
+    // Low ambient drone first
+    const droneOsc = ctx.createOscillator();
+    const droneGain = ctx.createGain();
+    droneOsc.connect(droneGain);
+    droneGain.connect(ctx.destination);
+    droneOsc.type = 'sine';
+    droneOsc.frequency.value = notes[0] / 2;
+    droneGain.gain.setValueAtTime(0, ctx.currentTime);
+    droneGain.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 0.3);
+    droneGain.gain.linearRampToValueAtTime(0.05, ctx.currentTime + notes.length * 0.55);
+    droneGain.gain.linearRampToValueAtTime(0, ctx.currentTime + notes.length * 0.55 + 1.5);
+    droneOsc.start(ctx.currentTime);
+    droneOsc.stop(ctx.currentTime + notes.length * 0.55 + 2);
+
+    // Melodic notes
+    notes.forEach((freq, i) => {
+      const t = ctx.currentTime + 0.2 + i * 0.5;
+
+      // Main tone
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const reverb = ctx.createConvolver ? null : null; // skip reverb for compatibility
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+      osc.start(t);
+      osc.stop(t + 1.0);
+
+      // Harmonic overtone
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.type = 'sine';
+      osc2.frequency.value = freq * 2;
+      gain2.gain.setValueAtTime(0, t);
+      gain2.gain.linearRampToValueAtTime(0.04, t + 0.05);
+      gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+      osc2.start(t);
+      osc2.stop(t + 0.7);
+    });
+  }
+
+  // ════════════════════════════════════════════
+  //  MAP SETUP
+  // ════════════════════════════════════════════
+  const map = L.map('map', {
+    center: [-25.5, 134.0],
+    zoom: 4,
+    zoomControl: true,
+    attributionControl: true
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd',
+    maxZoom: 10
+  }).addTo(map);
+
+  // ════════════════════════════════════════════
+  //  BUILD SONGLINE LAYERS
+  // ════════════════════════════════════════════
+  const polylines = {};
+  const glowLines = {};
+
+  SONGLINES.forEach(sl => {
+    // Glow layer (wider, more transparent)
+    const glow = L.polyline(sl.coords, {
+      color: sl.color,
+      weight: 10,
+      opacity: 0.15,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false
+    }).addTo(map);
+    glowLines[sl.id] = glow;
+
+    // Main line (dashed)
+    const line = L.polyline(sl.coords, {
+      color: sl.color,
+      weight: 2.5,
+      opacity: 0.75,
+      lineCap: 'round',
+      lineJoin: 'round',
+      dashArray: '6, 8'
+    }).addTo(map);
+    polylines[sl.id] = line;
+
+    // Click handler
+    function handleActivate(e) {
+      L.DomEvent.stopPropagation(e);
+      activateSongline(sl.id);
+    }
+
+    line.on('click', handleActivate);
+    line.on('touchend', function(e) {
+      if (e.originalEvent) e.originalEvent.preventDefault();
+      handleActivate(e);
+    });
+
+    // Start markers (small dots)
+    const startMarker = L.circleMarker(sl.coords[0], {
+      radius: 4,
+      fillColor: sl.color,
+      fillOpacity: 0.9,
+      color: sl.color,
+      weight: 1,
+      opacity: 0.8
+    }).addTo(map);
+    startMarker.on('click', handleActivate);
+    startMarker.on('touchend', function(e) {
+      if (e.originalEvent) e.originalEvent.preventDefault();
+      handleActivate(e);
+    });
+  });
+
+  // ════════════════════════════════════════════
+  //  BUILD LEGEND
+  // ════════════════════════════════════════════
+  const legendContainer = document.getElementById('legend-items');
+  SONGLINES.forEach(sl => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.dataset.id = sl.id;
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.setAttribute('aria-label', `Show ${sl.name} songline`);
+    item.innerHTML = `
+      <div class="legend-dot" style="background:${sl.color}; --dot-color:${sl.color}"></div>
+      <span class="legend-name">${sl.name}</span>
+    `;
+
+    function handleLegendClick(e) {
+      e.stopPropagation();
+      activateSongline(sl.id);
+    }
+
+    item.addEventListener('click', handleLegendClick);
+    item.addEventListener('touchend', function(e) {
+      e.preventDefault();
+      handleLegendClick(e);
+    });
+    item.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateSongline(sl.id); }
+    });
+
+    legendContainer.appendChild(item);
+  });
+
+  // ════════════════════════════════════════════
+  //  ACTIVATE SONGLINE
+  // ════════════════════════════════════════════
+  function activateSongline(id) {
+    // Hide hint
+    if (!hintHidden) {
+      document.getElementById('hint').classList.add('hidden');
+      hintHidden = true;
+    }
+
+    const sl = SONGLINES.find(s => s.id === id);
+    if (!sl) return;
+
+    activeSongline = id;
+
+    // Update legend
+    document.querySelectorAll('.legend-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.id === id);
+    });
+
+    // Highlight the active line, dim others
+    SONGLINES.forEach(s => {
+      const line = polylines[s.id];
+      const glow = glowLines[s.id];
+      if (s.id === id) {
+        line.setStyle({ opacity: 1.0, weight: 3.5, dashArray: '8, 6' });
+        glow.setStyle({ opacity: 0.4, weight: 18 });
+      } else {
+        line.setStyle({ opacity: 0.3, weight: 2, dashArray: '4, 10' });
+        glow.setStyle({ opacity: 0.07, weight: 8 });
+      }
+    });
+
+    // Fit map to songline
+    map.fitBounds(polylines[id].getBounds(), { padding: [60, 60], maxZoom: 6 });
+
+    // Animate traveling dot
+    animateTraveler(sl);
+
+    // Play melody
+    playMelody(sl.notes, sl.color);
+
+    // Show info panel
+    showInfo(sl);
+  }
+
+  // ════════════════════════════════════════════
+  //  TRAVELER ANIMATION
+  // ════════════════════════════════════════════
+  function animateTraveler(sl) {
+    // Clear existing
+    if (animationInterval) clearInterval(animationInterval);
+    if (travelingMarker) map.removeLayer(travelingMarker);
+
+    const coords = sl.coords;
+
+    // Build interpolated path (more points for smooth animation)
+    const path = [];
+    for (let i = 0; i < coords.length - 1; i++) {
+      const a = coords[i], b = coords[i + 1];
+      const steps = 12;
+      for (let s = 0; s < steps; s++) {
+        path.push([
+          a[0] + (b[0] - a[0]) * s / steps,
+          a[1] + (b[1] - a[1]) * s / steps
+        ]);
+      }
+    }
+    path.push(coords[coords.length - 1]);
+
+    travelingMarker = L.marker(path[0], {
+      icon: L.divIcon({
+        html: '<div class="traveling-pulse"></div>',
+        className: '',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6]
+      }),
+      interactive: false
+    }).addTo(map);
+
+    let i = 0;
+    animationInterval = setInterval(() => {
+      i++;
+      if (i >= path.length) {
+        clearInterval(animationInterval);
+        setTimeout(() => {
+          if (travelingMarker) { map.removeLayer(travelingMarker); travelingMarker = null; }
+        }, 600);
+        return;
+      }
+      travelingMarker.setLatLng(path[i]);
+    }, 45);
+  }
+
+  // ════════════════════════════════════════════
+  //  INFO PANEL
+  // ════════════════════════════════════════════
+  function showInfo(sl) {
+    document.getElementById('info-color-bar').style.background = `linear-gradient(to right, ${sl.color}, transparent)`;
+    document.getElementById('info-title').textContent = sl.name;
+    document.getElementById('info-subtitle').textContent = sl.localName + ' · ' + sl.language;
+    document.getElementById('info-body').innerHTML = `
+      <div class="info-section">
+        <div class="info-label">Dreaming Ancestor</div>
+        <div class="info-value">${sl.dreaming}</div>
+      </div>
+      <div class="info-section">
+        <div class="info-label">Distance Mapped</div>
+        <div class="info-value">${sl.distance}</div>
+      </div>
+      <div class="info-section">
+        <div class="info-label">The Story</div>
+        <div class="info-value">${sl.story}</div>
+      </div>
+      <div class="info-section">
+        <div class="info-label">What It Maps</div>
+        <div class="info-value">${sl.maps}</div>
+      </div>
+    `;
+    document.getElementById('info-quote').textContent = sl.wisdom;
+    document.getElementById('info-panel').classList.add('visible');
+  }
+
+  function hideInfo() {
+    document.getElementById('info-panel').classList.remove('visible');
+    activeSongline = null;
+
+    // Reset all lines
+    SONGLINES.forEach(s => {
+      polylines[s.id].setStyle({ opacity: 0.75, weight: 2.5, dashArray: '6, 8' });
+      glowLines[s.id].setStyle({ opacity: 0.15, weight: 10 });
+    });
+
+    document.querySelectorAll('.legend-item').forEach(el => el.classList.remove('active'));
+
+    if (animationInterval) clearInterval(animationInterval);
+    if (travelingMarker) { map.removeLayer(travelingMarker); travelingMarker = null; }
+  }
+
+  document.getElementById('info-close').addEventListener('click', function(e) {
+    e.stopPropagation();
+    hideInfo();
+  });
+  document.getElementById('info-close').addEventListener('touchend', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    hideInfo();
+  });
+
+  // Close panel on map click
+  map.on('click', function() {
+    if (activeSongline) hideInfo();
+  });
+
+  // ════════════════════════════════════════════
+  //  TIMELINE SCRUBBER
+  // ════════════════════════════════════════════
+  const rangeEl = document.getElementById('timeline-range');
+  const labelEl = document.getElementById('timeline-label');
+
+  function updateTimeline(val) {
+    const t = TIMELINE[val];
+    labelEl.textContent = t.label;
+    // Visual: older periods get a warmer, more faded map filter
+    const warmth = val === 0 ? 1.3 : (1 + (7 - val) * 0.04);
+    const opacity = 0.75 + val * 0.035;
+    map.eachLayer(layer => {
+      if (layer._url) {
+        layer.setOpacity(Math.min(opacity, 1.0));
+      }
+    });
+    // Show timeline tooltip
+    showTimelineInfo(t);
+  }
+
+  let timelineTooltip = null;
+  function showTimelineInfo(t) {
+    if (timelineTooltip) { clearTimeout(timelineTooltip._timer); timelineTooltip.remove(); timelineTooltip = null; }
+    const div = document.createElement('div');
+    div.style.cssText = `
+      position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%);
+      z-index: 600; background: rgba(12,10,8,0.94); border: 1px solid rgba(200,160,80,0.25);
+      border-radius: 10px; padding: 10px 14px; max-width: min(380px, calc(100vw - 40px));
+      font-size: 0.72rem; color: #c8b890; line-height: 1.5; text-align: center;
+      backdrop-filter: blur(10px); pointer-events: none;
+    `;
+    div.textContent = t.desc;
+    document.body.appendChild(div);
+    timelineTooltip = div;
+    div._timer = setTimeout(() => { if (div.parentNode) div.remove(); timelineTooltip = null; }, 3500);
+  }
+
+  rangeEl.addEventListener('input', function() {
+    updateTimeline(parseInt(this.value));
+  });
+  rangeEl.addEventListener('change', function() {
+    updateTimeline(parseInt(this.value));
+  });
+
+  // ════════════════════════════════════════════
+  //  KEYBOARD NAVIGATION
+  // ════════════════════════════════════════════
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') hideInfo();
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const idx = SONGLINES.findIndex(s => s.id === activeSongline);
+      if (idx === -1) { activateSongline(SONGLINES[0].id); return; }
+      const next = e.key === 'ArrowRight'
+        ? SONGLINES[(idx + 1) % SONGLINES.length]
+        : SONGLINES[(idx - 1 + SONGLINES.length) % SONGLINES.length];
+      activateSongline(next.id);
+    }
+  });
+
+  // ════════════════════════════════════════════
+  //  INIT: show first songline hint after delay
+  // ════════════════════════════════════════════
+  setTimeout(() => {
+    if (!hintHidden) {
+      const hint = document.getElementById('hint');
+      hint.style.opacity = '0';
+      hint.style.transition = 'opacity 1.5s';
+      hint.style.opacity = '1';
+    }
+  }, 800);
+
+  // Auto-pulse legend items to invite interaction
+  let pulseIdx = 0;
+  const pulseInterval = setInterval(() => {
+    if (hintHidden) { clearInterval(pulseInterval); return; }
+    document.querySelectorAll('.legend-dot').forEach((dot, i) => {
+      dot.style.boxShadow = i === pulseIdx
+        ? `0 0 10px 4px ${SONGLINES[i].color}`
+        : 'none';
+    });
+    pulseIdx = (pulseIdx + 1) % SONGLINES.length;
+  }, 800);
+
+  </script>
+</body>
+</html>
